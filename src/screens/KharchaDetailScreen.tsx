@@ -18,7 +18,7 @@ import { Colors, radius, spacing, type } from '../theme';
 import { useTheme } from '../theme/ThemeContext';
 import { dateTimeLabel, formatINR } from '../utils/format';
 import { iconFor } from '../utils/icons';
-import { CATEGORY_LABELS, categoryFor, isCook } from '../utils/insights';
+import { CATEGORY_LABELS, categoryFor } from '../utils/insights';
 import type { RootStackParamList } from '../navigation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Detail'>;
@@ -27,7 +27,7 @@ const MAX_NOTE = 120;
 const REF = /\bref(?:erence)?(?:\s*no\.?)?\s*[:.]?\s*(\d{8,})/i;
 
 const categoryLabel = (title: string): string =>
-  isCook(title) ? 'Cook (M)' : CATEGORY_LABELS[categoryFor(title)];
+  CATEGORY_LABELS[categoryFor(title)];
 
 export default function KharchaDetailScreen({ navigation, route }: Props) {
   const { id } = route.params;
@@ -193,7 +193,6 @@ export default function KharchaDetailScreen({ navigation, route }: Props) {
           <View style={styles.card}>
             <View style={styles.cardHeadBetween}>
               <Text style={styles.overline}>LEDGER DETAILS</Text>
-              <Text style={styles.accentNote}>Tap to edit</Text>
             </View>
 
             <View style={styles.field}>

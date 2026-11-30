@@ -2,10 +2,11 @@ import React, {useCallback, useMemo, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useFocusEffect} from '@react-navigation/native';
+import {loadTags} from '../db/tags';
+import type {Tag as TagItem} from '../utils/tags';
 import {
   Calendar,
   Car,
-  ChefHat,
   ChevronLeft,
   ChevronRight,
   Lock,
@@ -42,17 +43,18 @@ export default function InsightsScreen() {
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
   const [items, setItems] = useState<Expense[]>([]);
+  const [tags, setTags] = useState<TagItem[]>([]);
 
   const isCurrentMonth = year === now.getFullYear() && month === now.getMonth();
 
   useFocusEffect(
     useCallback(() => {
       void listByMonth(year, month).then(setItems);
+      void loadTags().then(setTags);
     }, [year, month]),
   );
 
-  const data = useMemo(() => buildInsights(items, year, month), [items, year, month]);
-
+  const data = useMemo(() => buildInsights(items, year, month, tags), [items, year, month, tags]);
   const changeMonth = (delta: number) => {
     const d = new Date(year, month + delta, 1);
     setYear(d.getFullYear());
@@ -114,7 +116,7 @@ export default function InsightsScreen() {
               <Text style={styles.overline}>CATEGORY BREAKDOWN</Text>
               <Text style={styles.muted}>{data.categories.length} categories</Text>
             </View>
-            {data.categories.length === 0 && <Text style={styles.hint}>Only Cook (M) entries this month.</Text>}
+            {data.categories.length === 0 && <Text style={styles.hint}>Only tagged entries this month.</Text>}
             {data.categories.map((c, i) => {
               const Icon = CATEGORY_ICONS[c.key];
               return (
@@ -139,44 +141,55 @@ export default function InsightsScreen() {
                 </View>
               );
             })}
-            {data.cook.count > 0 && <Text style={styles.note}>Cook (M) entries are shown separately.</Text>}
           </View>
         )}
 
-        <View style={styles.card}>
-          <View style={styles.cardHead}>
-            <View style={styles.cookTitle}>
-              <ChefHat size={16} color={colors.accent} strokeWidth={1.5} />
-              <Text style={styles.overline}>COOK (Masi)</Text>
-            </View>
-            {data.cook.count > 0 && <Text style={styles.muted}>{data.cook.sharePercent}% of spending</Text>}
-          </View>
-          {data.cook.count === 0 ? (
-            <Text style={styles.hint}>
-              Nothing yet. Add an expense ending with (M), like “Dinner (M)”, and it will be counted here.
-            </Text>
-          ) : (
-            <>
-              <Text style={styles.cookAmount}>{formatINR(data.cook.total)}</Text>
-              <Text style={styles.muted}>
-                paid this month · {data.cook.count} {data.cook.count === 1 ? 'entry' : 'entries'}
-              </Text>
-              <View style={styles.cookList}>
-                {data.cook.types.map((t, i) => (
-                  <View key={t.label} style={[styles.cookRow, i > 0 && styles.cookRowBorder]}>
-                    <View>
-                      <Text style={styles.catName}>{t.label}</Text>
-                      <Text style={styles.muted}>
-                        {t.count} {t.count === 1 ? 'time' : 'times'}
-                      </Text>
-                    </View>
-                    <Text style={styles.amount}>{formatINR(t.amount)}</Text>
-                  </View>
-                ))}
+        {data.tagSections.map(section => (
+          <View key={section.tag.id} style={styles.card}>
+            <View style={styles.cardHead}>
+              <View style={styles.cookTitle}>
+                <Tag size={16} color={colors.accent} strokeWidth={1.5} />
+                <Text style={styles.overline}>
+                  {section.tag.label.toUpperCase()} {section.tag.marker}
+                </Text>
               </View>
-            </>
-          )}
-        </View>
+              <Text style={styles.muted}>{section.sharePercent}% of spending</Text>
+            </View>
+            <Text style={styles.cookAmount}>{formatINR(section.total)}</Text>
+            <Text style={styles.muted}>
+              this month · {section.count} {section.count === 1 ? 'entry' : 'entries'}
+            </Text>
+            <View style={styles.cookList}>
+              {section.types.map((t, i) => (
+                <View key={t.label} style={[styles.cookRow, i > 0 && styles.cookRowBorder]}>
+                  <View>
+                    <Text style={styles.catName}>{t.label}</Text>
+                    <Text style={styles.muted}>
+                      {t.count} {t.count === 1 ? 'time' : 'times'}
+                    </Text>
+                  </View>
+                  <Text style={styles.amount}>{formatINR(t.amount)}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        ))}
+
+        {data.tagSections.length === 0 && (
+          <View style={styles.card}>
+            <View style={styles.cardHead}>
+              <View style={styles.cookTitle}>
+                <Tag size={16} color={colors.accent} strokeWidth={1.5} />
+                <Text style={styles.overline}>TAGS</Text>
+              </View>
+            </View>
+            <Text style={styles.hint}>
+              {tags.length === 0
+                ? 'Track things like a cook or a driver separately. Create a tag in Settings.'
+                : `No tagged entries this month. Add ${tags[0].marker} to a note, like “Dinner ${tags[0].marker}”, to see ${tags[0].label} here.`}
+            </Text>
+          </View>
+        )}
 
         {data.count > 0 && (
           <View style={styles.card}>
@@ -240,6 +253,7 @@ export default function InsightsScreen() {
           <Text style={styles.muted}>Stored only on this phone</Text>
         </View>
       </ScrollView>
+      
     </SafeAreaView>
   );
 }

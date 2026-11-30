@@ -149,3 +149,7 @@ export async function getSetting(key: string): Promise<string | null> {
 export async function setSetting(key: string, value: string): Promise<void> {
   await db.execute('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [key, value]);
 }
+export async function deleteAllExpenses(): Promise<void> {
+  await db.execute('DELETE FROM expenses');
+  await db.execute('DELETE FROM ignored_sms');
+}

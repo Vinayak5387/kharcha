@@ -49,6 +49,7 @@ export default function HomeScreen({ navigation }: Props) {
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [smsGranted, setSmsGranted] = useState(true);
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [userName, setUserName] = useState('');
 
   const isCurrentMonth = year === now.getFullYear() && month === now.getMonth();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -62,18 +63,20 @@ export default function HomeScreen({ navigation }: Props) {
     // week starts on Monday
     const weekStart = new Date(t.getFullYear(), t.getMonth(), t.getDate() - ((t.getDay() + 6) % 7)).getTime();
 
-    const [list, sum, todayStat, weekStat, budgetRaw] = await Promise.all([
+        const [list, sum, todayStat, weekStat, budgetRaw, nameRaw] = await Promise.all([
       listByMonth(year, month),
       sumByMonth(year, month),
       statsBetween(dayStart, dayEnd),
       statsBetween(weekStart, dayEnd),
       getSetting('budget_paise'),
+      getSetting('user_name'),
     ]);
     setItems(list);
     setTotal(sum);
     setToday(todayStat);
     setWeek(weekStat);
     setBudget(Number(budgetRaw ?? 0));
+    setUserName(nameRaw ?? '');
   }, [year, month]);
 
     const syncAndLoad = useCallback(async () => {
@@ -152,8 +155,9 @@ export default function HomeScreen({ navigation }: Props) {
       <View style={styles.subHeader}>
         <View>
           <Text style={styles.overline}>LEDGER VIEW</Text>
-          <Text style={styles.overview}>{greeting()} Vinayak</Text>
-        </View>
+          <Text style={styles.overview} numberOfLines={1}>
+  {userName ? `${greeting()}, ${userName}` : greeting()}
+</Text>       </View>
         <View style={styles.monthPicker}>
           <Pressable hitSlop={8} onPress={() => changeMonth(-1)}>
             <ChevronLeft size={18} color={colors.textMuted} strokeWidth={1.5} />

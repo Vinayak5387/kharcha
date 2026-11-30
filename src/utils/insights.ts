@@ -1,4 +1,6 @@
 import type {Expense} from '../db';
+import {findTag, stripMarker} from './tags';
+import type {Tag} from './tags';
 
 export type CategoryKey = 'food' | 'groceries' | 'travel' | 'bills' | 'shopping' | 'other';
 
@@ -30,17 +32,19 @@ export function categoryFor(title: string): CategoryKey {
   return COMPILED.find(rule => rule.pattern.test(title))?.key ?? 'other';
 }
 
-// Entries like "Dinner (M)" are payments to the cook. Change this one line to use a different marker.
-const COOK_TAG = /\(m\)/i;
-
-export const isCook = (title: string): boolean => COOK_TAG.test(title);
-
-function cookLabel(title: string): string {
-  const label = title.replace(COOK_TAG, '').replace(/\s+/g, ' ').trim() || 'Meal';
-  return label.charAt(0).toUpperCase() + label.slice(1);
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export type Source = 'SMS' | 'MANUAL' | 'MIXED';
+
+export type TagSection = {
+  tag: Tag;
+  total: number;
+  count: number;
+  sharePercent: number;
+  types: {label: string; count: number; amount: number}[];
+};
 
 export type Insights = {
   total: number;
@@ -48,42 +52,48 @@ export type Insights = {
   dailyAvg: number;
   daysInMonth: number;
   categories: {key: CategoryKey; amount: number; percent: number}[];
-  cook: {
-    total: number;
-    count: number;
-    sharePercent: number;
-    types: {label: string; count: number; amount: number}[];
-  };
+  tagSections: TagSection[];
   daily: number[];
   peak: {day: number; amount: number} | null;
   merchants: {name: string; count: number; amount: number; source: Source}[];
 };
 
-export function buildInsights(items: Expense[], year: number, month: number, now = new Date()): Insights {
+type SectionDraft = {tag: Tag; total: number; count: number; types: Map<string, {label: string; count: number; amount: number}>};
+
+export function buildInsights(
+  items: Expense[],
+  year: number,
+  month: number,
+  tags: Tag[],
+  now = new Date(),
+): Insights {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const isCurrentMonth = year === now.getFullYear() && month === now.getMonth();
   const daysElapsed = isCurrentMonth ? now.getDate() : daysInMonth;
 
   let total = 0;
-  let cookTotal = 0;
-  let cookCount = 0;
+  let taggedTotal = 0;
   const daily = new Array<number>(daysInMonth).fill(0);
   const categoryTotals = new Map<CategoryKey, number>();
-  const cookTypes = new Map<string, {label: string; count: number; amount: number}>();
+  const sections = new Map<string, SectionDraft>();
   const merchants = new Map<string, {name: string; count: number; amount: number; source: Source}>();
 
   for (const e of items) {
     total += e.amountPaise;
     daily[new Date(e.occurredAt).getDate() - 1] += e.amountPaise;
 
-    if (isCook(e.title)) {
-      cookTotal += e.amountPaise;
-      cookCount += 1;
-      const label = cookLabel(e.title);
-      const type = cookTypes.get(label.toLowerCase()) ?? {label, count: 0, amount: 0};
+    const tag = findTag(e.title, tags);
+    if (tag) {
+      taggedTotal += e.amountPaise;
+      const section = sections.get(tag.id) ?? {tag, total: 0, count: 0, types: new Map()};
+      section.total += e.amountPaise;
+      section.count += 1;
+      const label = capitalise(stripMarker(e.title, tag.marker) || 'Entry');
+      const type = section.types.get(label.toLowerCase()) ?? {label, count: 0, amount: 0};
       type.count += 1;
       type.amount += e.amountPaise;
-      cookTypes.set(label.toLowerCase(), type);
+      section.types.set(label.toLowerCase(), type);
+      sections.set(tag.id, section);
       continue;
     }
 
@@ -98,14 +108,26 @@ export function buildInsights(items: Expense[], year: number, month: number, now
     merchants.set(merchantKey, merchant);
   }
 
-  const nonCookTotal = total - cookTotal;
+  const untaggedTotal = total - taggedTotal;
   const categories = [...categoryTotals.entries()]
     .map(([key, amount]) => ({
       key,
       amount,
-      percent: nonCookTotal > 0 ? Math.round((amount / nonCookTotal) * 1000) / 10 : 0,
+      percent: untaggedTotal > 0 ? Math.round((amount / untaggedTotal) * 1000) / 10 : 0,
     }))
     .sort((a, b) => b.amount - a.amount);
+
+  // one section per tag that has entries this month, in the order the tags are listed
+  const tagSections: TagSection[] = tags
+    .map(tag => sections.get(tag.id))
+    .filter((s): s is SectionDraft => s !== undefined)
+    .map(s => ({
+      tag: s.tag,
+      total: s.total,
+      count: s.count,
+      sharePercent: total > 0 ? Math.round((s.total / total) * 100) : 0,
+      types: [...s.types.values()].sort((a, b) => b.amount - a.amount),
+    }));
 
   let peak: Insights['peak'] = null;
   daily.forEach((amount, i) => {
@@ -118,12 +140,7 @@ export function buildInsights(items: Expense[], year: number, month: number, now
     dailyAvg: Math.round(total / daysElapsed),
     daysInMonth,
     categories,
-    cook: {
-      total: cookTotal,
-      count: cookCount,
-      sharePercent: total > 0 ? Math.round((cookTotal / total) * 100) : 0,
-      types: [...cookTypes.values()].sort((a, b) => b.amount - a.amount),
-    },
+    tagSections,
     daily,
     peak,
     merchants: [...merchants.values()].sort((a, b) => b.amount - a.amount).slice(0, 5),

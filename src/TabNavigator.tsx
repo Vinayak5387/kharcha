@@ -8,6 +8,7 @@ import { type } from './theme';
 import { useTheme } from './theme/ThemeContext';
 import type { TabParamList } from './navigation';
 import KharchaScreen from './screens/KharchaScreen';
+import SettingsScreen from './screens/SettingsScreen';
 
 const Tab = createBottomTabNavigator<TabParamList>();
 
@@ -46,7 +47,7 @@ export default function TabNavigator() {
             <Tab.Screen name="Home" component={HomeScreen} />
             <Tab.Screen name="Kharcha" component={KharchaScreen} />
             <Tab.Screen name="Insights" component={InsightsScreen} />
-            <Tab.Screen name="Settings" component={ComingSoonScreen} />
+            <Tab.Screen name="Settings" component={SettingsScreen} />
         </Tab.Navigator>
     );
 }

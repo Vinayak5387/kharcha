@@ -58,3 +58,8 @@ export async function syncSms(): Promise<void> {
     running = false;
   }
 }
+// Used by the "Read messages again" button in Settings
+export async function rescanThisMonth(): Promise<void> {
+  await setSetting(LAST_SCAN_KEY, '0');
+  await syncSms();
+}
